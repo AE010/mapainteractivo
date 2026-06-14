@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de Arquitectura del Sistema Financiero Mexicano - ESCOM IPN</title>
+    <style>
+        :root {
+            --primary-dark: #0f172a;
+            --bg-light: #f8fafc;
+            --text-dark: #334155;
+            --text-strong: #0f172a;
+            --text-light: #ffffff;
+            
+            /* Paleta Sectorial Oficial */
+            --col-auth: #621132;       /* Autoridades */
+            --col-bm: #0284c7;         /* Banca Múltiple */
+            --col-bd: #0d9488;         /* Banca de Desarrollo */
+            --col-burs: #7c3aed;       /* Sector Bursátil */
+            --col-seg: #ea580c;        /* Seguros y Fianzas */
+            --col-ahorro: #16a34a;     /* Ahorro Popular */
+            --col-aux: #ca8a04;        /* Auxiliares de Crédito */
+            --col-deriv: #475569;      /* Derivados */
+            --col-afore: #2563eb;      /* AFORES */
+            --col-fondos: #db2777;     /* Fondos Públicos */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            line-height: 1.6;
+            padding: 30px;
+            position: relative;
+        }
+
+        header {
+            text-align: center;
+            background: linear-gradient(135deg, #111827, #311021);
+            color: var(--text-light);
+            padding: 50px 20px;
+            border-radius: 16px;
+            margin-bottom: 35px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2);
+            border-bottom: 5px solid var(--col-auth);
+            position: relative;
+            z-index: 10;
+        }
+
+        header h1 {
+            font-size: 2.6rem;
+            margin-bottom: 15px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+
+        .meta-info {
+            margin-top: 20px;
+            font-size: 0.95rem;
+            color: #cbd5e1;
+            display: flex;
+            justify-content: center;
+            gap: 25px;
+            flex-wrap: wrap;
+        }
+
+        .meta-info span {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 6px 16px;
+            border-radius: 20px;
+            backdrop-filter: blur(5px);
+        }
+
+        /* LIENZO DE CONEXIONES INTERACTIVAS EN PRIMER PLANO */
+        #connection-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* TRUCO: Permite interactuar con tarjetas que están debajo */
+            z-index: 99; /* Trae las líneas al frente de las cajas */
+        }
+
+        /* Animación fluida para las líneas de supervisión y fomento */
+        @keyframes flujoEfecto {
+            to { stroke-dashoffset: -20; }
+        }
+        .linea-animada {
+            stroke-dasharray: 6, 6;
+            animation: flujoEfecto 1s linear infinite;
+        }
+
+        .legend-container {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 35px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .legend-title {
+            font-weight: 700;
+            margin-bottom: 20px;
+            font-size: 1.1rem;
+            text-transform: uppercase;
+            color: var(--text-strong);
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 10px;
+        }
+        
+        .legend-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 15px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            font-size: 0.95rem;
+            font-weight: 600;
+        }
+        
+        .legend-color {
+            width: 18px;
+            height: 18px;
+            border-radius: 6px;
+            margin-right: 12px;
+            flex-shrink: 0;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.1);
+        }
+
+        .thickness-legend {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px dashed #e2e8f0;
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+            font-size: 0.85rem;
+        }
+        .thick-item { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+        .line-sample { background: #64748b; height: 2px; width: 40px; }
+
+        .framework-container {
+            position: relative;
+            z-index: 5;
+        }
+
+        .level-1 {
+            background: #ffffff;
+            border: 2px solid var(--col-auth);
+            border-radius: 14px;
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            margin-bottom: 45px;
+        }
+        
+        .level-1 h2 {
+            color: var(--text-strong);
+            margin-bottom: 15px;
+            font-size: 1.7rem;
+        }
+
+        .level-2-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 35px;
+        }
+
+        .sector-card {
+            background: #ffffff;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+            border-top: 6px solid var(--sector-color);
+            transition: transform 0.2s;
+        }
+        
+        .sector-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 20px -5px rgba(0,0,0,0.08);
+        }
+
+        .sector-header {
+            padding: 20px;
+            color: white;
+            font-weight: 700;
+            font-size: 1.2rem;
+        }
+        
+        .sector-body {
+            padding: 20px;
+        }
+
+        .inst-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .inst-item {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 5px solid var(--sector-color);
+            border-radius: 8px;
+            padding: 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .inst-item:hover {
+            background: #f1f5f9;
+            transform: translateX(5px);
+        }
+        
+        .inst-name {
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: var(--text-strong);
+        }
+        
+        .inst-badge {
+            font-size: 0.8rem;
+            background: #e2e8f0;
+            padding: 4px 12px;
+            border-radius: 20px;
+            color: #475569;
+            font-weight: 600;
+        }
+
+        /* MODALES */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(6px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        .modal-content {
+            background: white;
+            width: 100%;
+            max-width: 850px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-header {
+            padding: 30px;
+            color: white;
+            position: relative;
+        }
+        
+        .modal-title-container {
+            display: flex;
+            align-items: center;
+            gap: 25px;
+        }
+        
+        .modal-logo-container {
+            width: 90px;
+            height: 90px;
+            background: white;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            flex-shrink: 0;
+            padding: 5px;
+        }
+        
+        .modal-logo-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .modal-title h3 { font-size: 1.6rem; font-weight: 800; }
+        
+        .modal-close {
+            position: absolute;
+            top: 25px;
+            right: 25px;
+            background: rgba(0, 0, 0, 0.25);
+            border: none;
+            color: white;
+            font-size: 1.8rem;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .modal-body {
+            padding: 35px;
+            overflow-y: auto;
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .modal-section {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 22px;
+        }
+        
+        .modal-section-title {
+            font-weight: 800;
+            border-left: 5px solid currentColor;
+            padding-left: 12px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            font-size: 0.9rem;
+        }
+
+        .modal-footer {
+            background: white;
+            padding: 25px 35px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .btn-link {
+            display: inline-block;
+            background: #0f172a;
+            color: white;
+            text-decoration: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+
+        @media (max-width: 768px) {
+            .level-2-grid { grid-template-columns: 1fr; }
+            #connection-canvas { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <svg id="connection-canvas"></svg>
+
+    <header>
+        <h1>Mapeo del Sistema Financiero Mexicano</h1>
+        <p>Análisis Macroeconómico, Intermediación Financiera y Marcos Legales Fundacionales</p>
+        <div class="meta-info">
+            
+        </div>
+    </header>
+
+    <section class="legend-container">
+        <div class="legend-title">Vectores de Clasificación Operativa</div>
+        <div class="legend-grid">
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-auth);"></div>1. Autoridades y Reguladores</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-bm);"></div>2. Banca Múltiple / Comercial</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-bd);"></div>3. Banca de Desarrollo y Fomento</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-burs);"></div>4. Sector Bursátil e Intermediarios</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-seg);"></div>5. Sistemas de Seguros y Fianzas</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-ahorro);"></div>6. Ahorro y Crédito Popular</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-aux);"></div>7. Auxiliares del Crédito</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-deriv);"></div>8. Mercado de Derivados</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-afore);"></div>9. Ahorro para el Retiro (SAR)</div>
+            <div class="legend-item"><div class="legend-color" style="background: var(--col-fondos);"></div>10. Fondos Públicos Estatales</div>
+        </div>
+        
+        <div class="thickness-legend">
+            <div class="thick-item"><div class="line-sample" style="height: 7px; background: var(--col-auth);"></div> Mandato Directo / Política Central (Grueso)</div>
+            <div class="thick-item"><div class="line-sample" style="height: 4px; background: #94a3b8; border-top: 2px dashed #475569;"></div> Supervisión Operativa / Prudencial (Medio)</div>
+            <div class="thick-item"><div class="line-sample" style="height: 2px; background: #cbd5e1; border-top: 2px dashed #94a3b8;"></div> Canalización de Fomento / Vivienda (Delgado)</div>
+        </div>
+    </section>
+
+    <main class="framework-container">
+        
+        <section class="level-1" id="main-authority-node">
+            <h2>Autoridades de Regulación Central</h2>
+            <div style="max-width: 700px; margin: 10px auto 20px; font-size: 0.95rem; color: var(--text-dark);">
+                Intermediación y gobernanza del ecosistema financiero. Las líneas de flujo exponen la intensidad del marco regulatorio ejercido sobre cada sector.
+            </div>
+            <div class="inst-list" style="display: flex; flex-direction: row; justify-content: center; gap: 20px; flex-wrap: wrap;">
+                <div class="inst-item" style="flex: 1; min-width: 200px;" onclick="openModal('shcp')"><span class="inst-name">SHCP</span><span class="inst-badge">Mando Supremo</span></div>
+                <div class="inst-item" style="flex: 1; min-width: 200px;" onclick="openModal('banxico')"><span class="inst-name">Banxico</span><span class="inst-badge">Autónomo</span></div>
+                <div class="inst-item" style="flex: 1; min-width: 200px;" onclick="openModal('cnbv')"><span class="inst-name">CNBV</span><span class="inst-badge">Supervisión</span></div>
+            </div>
+        </section>
+
+        <section class="level-2-grid">
+            
+            <div id="sec-2" class="sector-card" style="--sector-color: var(--col-bm);">
+                <div class="sector-header" style="background: var(--col-bm);">2. Banca Múltiple</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('bbva')"><span class="inst-name">BBVA México</span><span class="inst-badge">Comercial</span></li>
+                        <li class="inst-item" onclick="openModal('banorte')"><span class="inst-name">Banorte</span><span class="inst-badge">Nacional</span></li>
+                        <li class="inst-item" onclick="openModal('citibanamex')"><span class="inst-name">Citibanamex</span><span class="inst-badge">Consumo</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-3" class="sector-card" style="--sector-color: var(--col-bd);">
+                <div class="sector-header" style="background: var(--col-bd);">3. Banca de Desarrollo</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('nafin')"><span class="inst-name">NAFIN</span><span class="inst-badge">Fomento</span></li>
+                        <li class="inst-item" onclick="openModal('bancomext')"><span class="inst-name">Bancomext</span><span class="inst-badge">Comercio Ext.</span></li>
+                        <li class="inst-item" onclick="openModal('banobras')"><span class="inst-name">Banobras</span><span class="inst-badge">Infraestructura</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-4" class="sector-card" style="--sector-color: var(--col-burs);">
+                <div class="sector-header" style="background: var(--col-burs);">4. Sector Bursátil</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('bmv')"><span class="inst-name">BMV</span><span class="inst-badge">Capitales</span></li>
+                        <li class="inst-item" onclick="openModal('biva')"><span class="inst-name">BIVA</span><span class="inst-badge">Alternativo</span></li>
+                        <li class="inst-item" onclick="openModal('indeval')"><span class="inst-name">Indeval</span><span class="inst-badge">Custodia</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-5" class="sector-card" style="--sector-color: var(--col-seg);">
+                <div class="sector-header" style="background: var(--col-seg);">5. Seguros y Riesgos</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('gnp')"><span class="inst-name">GNP Seguros</span><span class="inst-badge">Nacional</span></li>
+                        <li class="inst-item" onclick="openModal('axa')"><span class="inst-name">AXA Seguros</span><span class="inst-badge">Global</span></li>
+                        <li class="inst-item" onclick="openModal('qualitas')"><span class="inst-name">Quálitas</span><span class="inst-badge">Automotriz</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-6" class="sector-card" style="--sector-color: var(--col-ahorro);">
+                <div class="sector-header" style="background: var(--col-ahorro);">6. Sector de Ahorro Popular</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('caja_pop')"><span class="inst-name">Caja Popular Mex.</span><span class="inst-badge">SOCAP IV</span></li>
+                        <li class="inst-item" onclick="openModal('financiera_sustentable')"><span class="inst-name">Finsus</span><span class="inst-badge">SOFIPO</span></li>
+                        <li class="inst-item" onclick="openModal('nu_mexico')"><span class="inst-name">Nu México</span><span class="inst-badge">Digital</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-7" class="sector-card" style="--sector-color: var(--col-aux);">
+                <div class="sector-header" style="background: var(--col-aux);">7. Auxiliares del Crédito</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('almacen')"><span class="inst-name">Almacenadora Gral.</span><span class="inst-badge">Prenda</span></li>
+                        <li class="inst-item" onclick="openModal('unicreco')"><span class="inst-name">Unicreco</span><span class="inst-badge">Unión de Crédito</span></li>
+                        <li class="inst-item" onclick="openModal('monex_cc')"><span class="inst-name">Monex Casa Cambio</span><span class="inst-badge">Divisas</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-8" class="sector-card" style="--sector-color: var(--col-deriv);">
+                <div class="sector-header" style="background: var(--col-deriv);">8. Mercado de Derivados</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('mexder')"><span class="inst-name">MexDer</span><span class="inst-badge">Futuros</span></li>
+                        <li class="inst-item" onclick="openModal('asigna')"><span class="inst-name">Asigna</span><span class="inst-badge">Cámara</span></li>
+                        <li class="inst-item" onclick="openModal('bbva_derivados')"><span class="inst-name">BBVA Derivados</span><span class="inst-badge">Liquidador</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-9" class="sector-card" style="--sector-color: var(--col-afore);">
+                <div class="sector-header" style="background: var(--col-afore);">9. Administradoras de Retiro</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('profuturo')"><span class="inst-name">Profuturo</span><span class="inst-badge">SIEFORE</span></li>
+                        <li class="inst-item" onclick="openModal('afore_xxi')"><span class="inst-name">Afore XXI Banorte</span><span class="inst-badge">Mixto</span></li>
+                        <li class="inst-item" onclick="openModal('afore_sura')"><span class="inst-name">Afore SURA</span><span class="inst-badge">Gestión</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="sec-10" class="sector-card" style="--sector-color: var(--col-fondos);">
+                <div class="sector-header" style="background: var(--col-fondos);">10. Fondos Públicos</div>
+                <div class="sector-body">
+                    <ul class="inst-list">
+                        <li class="inst-item" onclick="openModal('infonavit')"><span class="inst-name">INFONAVIT</span><span class="inst-badge">Vivienda</span></li>
+                        <li class="inst-item" onclick="openModal('fovissste')"><span class="inst-name">FOVISSSTE</span><span class="inst-badge">Estatal</span></li>
+                        <li class="inst-item" onclick="openModal('fira')"><span class="inst-name">FIRA</span><span class="inst-badge">Fideicomiso</span></li>
+                    </ul>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <div id="infoModal" class="modal-overlay" onclick="closeModalOutside(event)">
+        <div class="modal-content">
+            <div class="modal-header" id="modalHeader">
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+                <div class="modal-title-container">
+                    <div class="modal-logo-container" id="logoInjected"></div>
+                    <div class="modal-title">
+                        <h3 id="m-name">Institución</h3>
+                        <p id="m-sector">Clasificación Estructural</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="modal-body">
+                <div class="modal-section" id="modalSecBorder">
+                    <div class="modal-section-title" id="title-desc">Marco Operativo General</div>
+                    <p id="m-desc">Detalles generales...</p>
+                </div>
+                <div class="modal-section">
+                    <div class="modal-section-title" id="title-legal">Fundamentación Legal Exhaustiva y Competencias</div>
+                    <p id="m-legal" style="text-align: justify; font-weight: 500; color: #0f172a;"></p>
+                </div>
+                <div class="modal-section">
+                    <div class="modal-section-title" id="title-func">Facultades Fundamentales y Atribuciones</div>
+                    <ul id="m-functions"></ul>
+                </div>
+                <div class="modal-section">
+                    <div class="modal-section-title" id="title-act">Evolución Estratégica en el Escenario Macroeconómico</div>
+                    <p id="m-activities">Evolución...</p>
+                </div>
+                <div class="modal-section">
+                    <div class="modal-section-title" id="title-impact">Mecanismos de Impacto Sistémico e Indicadores Macro</div>
+                    <p id="m-impact">Impacto...</p>
+                </div>
+            </div>
+            
+            <div class="modal-footer">
+                <span style="font-size:0.85rem; color:#64748b; font-weight:700;">Validación Técnico Académica: ESCOM 2026</span>
+                <a href="#" id="m-link" target="_blank" class="btn-link">Acceder al Portal Oficial</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // BASE DE DATOS LOCAL CON RUTAS "logos/" ASIGNADAS
+        const database = {
+            shcp: {
+                name: "Secretaría de Hacienda y Crédito Público (SHCP)", sector: "Autoridad Central del Poder Ejecutivo Federal", color: "var(--col-auth)", logoPath: "logos/logo_shcp.png",
+                desc: "Es la máxima autoridad político-financiera del Estado mexicano, encargada de planear, coordinar, evaluar y vigilar de manera centralizada la totalidad del sistema bancario, bursátil y fiscal nacional.",
+                legal: "Constitución Política de los Estados Unidos Mexicanos (Art. 73, frac. VII y VIII y Art. 74 frac. IV) en concordancia con los Artículos 26 y 31 de la Ley Orgánica de la Administración Pública Federal.",
+                functions: ["Formular y ejecutar con carácter de obligatoriedad la política fiscal, tributaria y de endeudamiento público.", "Otorgar, suspender o revocar discrecionalmente las concesiones para la constitución de Grupos Financieros.", "Ejercer la tutela y dictar las directrices de coordinación macro a las comisiones supervisoras (CNBV, CONSAR, CNSF)."],
+                activities: "Diseñó y coordinó las políticas públicas de incentivos fiscales aplicadas directamente al fenómeno del Nearshoring.",
+                impact: "Determina el equilibrio macroeconómico nacional a través del manejo de la deuda soberana del Estado.", link: "https://www.gob.mx/shcp"
+            },
+            banxico: {
+                name: "Banco de México (Banxico)", sector: "Banco Central Autónomo Constitucional", color: "var(--col-auth)", logoPath: "logos/logo_banxico.png",
+                desc: "Es el banco central de la República Mexicana. Su fin prioritario y permanente es preservar el poder adquisitivo de la moneda nacional.",
+                legal: "Artículo 28 de la Constitución Política de los Estados Unidos Mexicanos, el cual le otorga autonomía de gestión, técnica y presupuestaria, operando bajo la Ley del Banco de México.",
+                functions: ["Regular de forma exclusiva la emisión de billetes y acuñación de monedas.", "Establecer e instrumentar de manera autónoma la Tasa de Interés de Referencia Interbancaria a un día.", "Operar, vigilar y garantizar la seguridad transaccional del SPEI."],
+                activities: "Ejecutó una política monetaria restrictiva histórica para neutralizar los choques inflacionarios exógenos.",
+                impact: "Regula las variables macroeconómicas clave de la liquidez nacional: determina el costo del dinero y el Tipo de Cambio.", link: "https://www.banxico.org.mx"
+            },
+            cnbv: {
+                name: "Comisión Nacional Bancaria y de Valores (CNBV)", sector: "Órgano Desconcentrado de Supervisión Prudencial", color: "var(--col-auth)", logoPath: "logos/logo_cnbv.png",
+                desc: "Es un órgano desconcentrado de la SHCP encargado de supervisar y regular de manera prudencial a todas las entidades del sistema bancario y bursátil.",
+                legal: "Artículo 1 de la Ley de la Comisión Nacional Bancaria y de Valores, vinculada con la Ley de Instituciones de Crédito y la Ley del Mercado de Valores.",
+                functions: ["Dictar las reglas de capitalización obligatorias y provisiones preventivas de riesgo crediticio (Basilea III).", "Ejercer facultades de inspección in situ, intervenir administrativamente o suspender operaciones.", "Autorizar la constitución y operación de Fintechs (IFPE / IFC)."],
+                activities: "Lideró el proceso de consolidación de licencias para el sector tecnológico financiero bajo el amparo de la Ley Fintech.",
+                impact: "Mantiene la estabilidad estructural de la banca vigilando que el Índice de Capitalización (ICAP) global supere el 10.5%.", link: "https://www.gob.mx/cnbv"
+            },
+            bbva: {
+                name: "BBVA México, S.A.", sector: "Institución de Banca Múltiple", color: "var(--col-bm)", logoPath: "logos/logo_bbva.png",
+                desc: "Es la entidad financiera privada con mayor penetración comercial en el territorio mexicano, liderando el mercado en captación y colocación de crédito.",
+                legal: "Artículos 2 y 7 de la Ley de Instituciones de Crédito. Opera bajo la figura de una Sociedad Anónima de Capital Variable.",
+                functions: ["Captar recursos financieros líquidos de la población general mediante depósitos y pagarés.", "Colocar financiamiento estructurado en consumo masivo, carteras hipotecarias y créditos corporativos.", "Proveer infraestructura física y digital interconectada para transacciones masivas."],
+                activities: "Alcanzó una cuota de digitalización superior al 80% de su cartera de clientes activos.",
+                impact: "Representa el principal canal de transmisión de la política monetaria de Banxico hacia la economía real.", link: "https://www.bbva.mx"
+            },
+            banorte: {
+                name: "Banco Mercantil del Norte, S.A.", sector: "Institución de Banca Múltiple (Capital Local)", color: "var(--col-bm)", logoPath: "logos/logo_banorte.png",
+                desc: "Es la institución bancaria comercial más grande controlada enteramente por accionistas y capital mexicano.",
+                legal: "Artículos 11, 12 y subyacentes de la Ley de Instituciones de Crédito y la Ley para Regular las Agrupaciones Financieras.",
+                functions: ["Administrar y procesar cuentas de nómina y tesorería de estados, municipios y dependencias federales.", "Financiar mediante créditos sindicados proyectos de infraestructura energética, carretera y obra civil.", "Ofrecer servicios integrales de intermediación bursátil a través de su Casa de Bolsa."],
+                activities: "Lanzó soluciones bancarias nativas digitales independientes del core tradicional para competir en el sector Fintech.",
+                impact: "Funciona como el principal motor de financiamiento doméstico para el desarrollo de proyectos regionales públicos.", link: "https://www.banorte.com"
+            },
+            citibanamex: {
+                name: "Banco Nacional de México, S.A. (Citibanamex)", sector: "Institución de Banca Múltiple", color: "var(--col-bm)", logoPath: "logos/logo_citibanamex.png",
+                desc: "Institución pilar del ecosistema bancario, con fuerte tracción en captación minorista, corporativa e infraestructura de fideicomisos.",
+                legal: "Regulado bajo la Ley de Instituciones de Crédito y la Ley del Mercado de Valores. Supervisado de manera directa por la CNBV.",
+                functions: ["Operar sistemas masivos de captación minorista y nóminas empresariales.", "Actuar como intermediario en créditos al consumo, tarjetas revolventes e hipotecas.", "Administrar patrimonios fiduciarios complejos y bancas privadas de alta gama."],
+                activities: "Finalizó la separación de sus segmentos mayorista y minorista bajo estrategias globales corporativas.",
+                impact: "Estabiliza los flujos de crédito comercial minorista y los fondos de inversión indexados masivos.", link: "https://www.citibanamex.com"
+            },
+            nafin: {
+                name: "Nacional Financiera, S.N.C. (NAFIN)", sector: "Banca de Desarrollo", color: "var(--col-bd)", logoPath: "logos/logo_nafin.png",
+                desc: "Entidad financiera del Estado enfocada en la promoción, desarrollo e industrialización del sector empresarial mediano y pequeño.",
+                legal: "Artículo 1 y concordantes de la Ley Orgánica de Nacional Financiera. Opera como Sociedad Nacional de Crédito.",
+                functions: ["Canalizar recursos financieros masivos a través de intermediarios bancarios comerciales (Segundo Piso).", "Otorgar garantías de crédito a PyMEs para facilitar su absorción por la banca comercial.", "Actuar como agente financiero del Gobierno Federal en colocaciones crediticias multilaterales."],
+                activities: "Diseñó líneas de crédito preferenciales orientadas a empresas locales integradas al Nearshoring.",
+                impact: "Corrige fallas de mercado en zonas sub-bancarizadas, asegurando tasas competitivas al tejido industrial local.", link: "https://www.nafin.com"
+            },
+            bancomext: {
+                name: "Banco Nacional de Comercio Exterior, S.N.C. (Bancomext)", sector: "Banca de Desarrollo", color: "var(--col-bd)", logoPath: "logos/logo_bancomext.png",
+                desc: "Sociedad Nacional de Crédito cuyo objetivo es impulsar e instrumentar financieramente el comercio exterior y la exportación.",
+                legal: "Ley Orgánica del Banco Nacional de Comercio Exterior, coordinada por los planes macroeconómicos de la SHCP.",
+                functions: ["Conceder créditos de largo plazo a empresas exportadoras o proveedores de cadenas globales.", "Estructurar financiamientos industriales complejos para parques logísticos y puertos fronterizos.", "Proveer esquemas de factoraje internacional y coberturas de riesgo comercial."],
+                activities: "Financió la expansión de naves industriales automatizadas de gran escala en la región norte y el Bajío.",
+                impact: "Sostiene la competitividad de la Balanza Comercial no petrolera de México y la captación de divisas.", link: "https://www.bancomext.com"
+            },
+            banobras: {
+                name: "Banco Nacional de Obras y Servicios Públicos, S.N.C. (Banobras)", sector: "Banca de Desarrollo", color: "var(--col-bd)", logoPath: "logos/logo_banobras.png",
+                desc: "Institución de desarrollo gubernamental encargada de financiar proyectos de infraestructura pública y servicios esenciales.",
+                legal: "Ley Orgánica del Banco Nacional de Obras y Servicios Públicos, bajo supervisión técnica de capitalización de la CNBV.",
+                functions: ["Financiar autopistas, infraestructura hidráulica, energética y transporte masivo sustentable.", "Asistir técnicamente a gobiernos estatales en la modernización de catastros y finanzas públicas.", "Administrar el Fondo Nacional de Infraestructura (FONADIN)."],
+                activities: "Estructuró los paquetes de financiamiento sustentable y bonos verdes para movilidad urbana eléctrica.",
+                impact: "Determina el ritmo de urbanización y conectividad logística federal, incidiendo en el PIB de la construcción.", link: "https://www.gob.mx/banobras"
+            },
+            bmv: {
+                name: "Bolsa Mexicana de Valores, S.A.B. de C.V. (BMV)", sector: "Sector Bursátil", color: "var(--col-burs)", logoPath: "logos/logo_bmv.png",
+                desc: "Corporación privada concesionada que provee el entorno tecnológico y normativo para el intercambio de valores financieros.",
+                legal: "Artículos 232 a 245 de la Ley del Mercado de Valores. Supervisada permanentemente por la CNBV.",
+                functions: ["Facilitar los mecanismos para la colocación de Ofertas Públicas Iniciales (OPI) de acciones y deuda.", "Garantizar la difusión instantánea de la información financiera de las emisoras inscritas.", "Vigilar las conductas operativas de las Casas de Bolsa mediante órganos autorregulatorios."],
+                activities: "Expandió la colocación de bonos etiquetados bajo criterios Ambientales, Sociales y de Gobernanza (ASG).",
+                impact: "Funciona como el principal barómetro patrimonial corporativo mediante el Índice de Precios y Cotizaciones (IPC).", link: "https://www.bmv.com.mx"
+            },
+            biva: {
+                name: "Bolsa Institucional de Valores, S.A. de C.V. (BIVA)", sector: "Sector Bursátil", color: "var(--col-burs)", logoPath: "logos/logo_biva.png",
+                desc: "Segunda bolsa de valores concesionada del país, diseñada para generar competencia directa y digitalización en el mercado.",
+                legal: "Regulada bajo los ordenamientos para bolsas concesionadas estipulados en la Ley del Mercado de Valores.",
+                functions: ["Proveer plataformas de negociación electrónica de ultra-baja latencia para operadores bursátiles.", "Facilitar el listado de empresas medianas mediante requisitos flexibles de gobierno corporativo.", "Diseñar índices bursátiles alternativos en alianza con firmas globales de análisis de datos."],
+                activities: "Consolidó la emisión de Fideicomisos de Infraestructura y Bienes Raíces (FIBRAs) industriales en la frontera.",
+                impact: "Inyectó competencia, reduciendo los costos regulatorios y comisiones de listado para nuevas corporaciones.", link: "https://www.biva.mx"
+            },
+            indeval: {
+                name: "S.D. Indeval Institución para el Depósito de Valores, S.A. de C.V.", sector: "Sector Bursátil", color: "var(--col-burs)", logoPath: "logos/logo_indeval.png",
+                desc: "Es el único depósito central de valores en México, encargado de la custodia, liquidación y compensación de títulos financieros.",
+                legal: "Artículos 271 al 281 de la Ley del Mercado de Valores, operando bajo estricta inspección prudencial de la CNBV.",
+                functions: ["Custodiar de manera electrónica la totalidad de las acciones y títulos de deuda emitidos en el país.", "Ejecutar la liquidación de transacciones bajo el principio de Entrega contra Pago (Delivery vs Payment).", "Procesar el cobro automático de derechos patrimoniales (dividendos e intereses) para inversionistas."],
+                activities: "Modernizó sus enlaces de comunicación internacional con Clearstream y Euroclear para agilizar el SIC.",
+                impact: "Vertebra la seguridad transaccional total del mercado de capitales, anulando el riesgo de contraparte física.", link: "https://www.indeval.com.mx"
+            },
+            gnp: {
+                name: "Grupo Nacional Provincial, S.A.B. (GNP Seguros)", sector: "Sistema de Seguros y Fianzas", color: "var(--col-seg)", logoPath: "logos/logo_gnp.png",
+                desc: "Es la corporación aseguradora mexicana multilínea más grande del país, gestionando riesgos de vida, gastos médicos y patrimonio.",
+                legal: "Artículos 11, 13 y aplicables de la Ley de Instituciones de Seguros y de Fianzas, bajo supervisión de la CNSF.",
+                functions: ["Asumir riesgos contractuales masivos mediante el cobro regulado de primas de seguros.", "Constituir reservas de solvencia matemática invertidas en activos financieros de alta seguridad gubernamental.", "Garantizar indemnizaciones expeditas ante siniestralidades catastróficas corporativas o familiares."],
+                activities: "Implementó algoritmos avanzados de IA predictiva para optimizar el costo técnico de pólizas de salud.",
+                impact: "Evita la destrucción patrimonial de familias y empresas ante siniestros masivos, absorbiendo pérdidas severas.", link: "https://www.gnp.com.mx"
+            },
+            axa: {
+                name: "AXA Seguros, S.A. de C.V.", sector: "Sistema de Seguros", color: "var(--col-seg)", logoPath: "logos/logo_axa.png",
+                desc: "Filial mexicana de la aseguradora global francesa, especializada en ramos industriales complejos y salud corporativa.",
+                legal: "Ley de Instituciones de Seguros y de Fianzas, operando con las directrices de capital transnacional validadas por la SHCP.",
+                functions: ["Suscribir contratos de alta especialidad para riesgos de manufactura avanzada y obras de infraestructura.", "Desarrollar pólizas digitales con integración API en plataformas de movilidad urbana y logística.", "Diluir riesgos locales mediante esquemas de reaseguro transnacional."],
+                activities: "Desplegó clínicas de atención primaria integradas con telemedicina para mitigar la inflación médica.",
+                impact: "Inyecta solidez estructural e internacional al mercado de transferencia de riesgos catastróficos en el país.", link: "https://axa.mx"
+            },
+            qualitas: {
+                name: "Quálitas Compañía de Seguros, S.A.B. de C.V.", sector: "Sistema de Seguros", color: "var(--col-seg)", logoPath: "logos/logo_qualitas.png",
+                desc: "Institución financiera altamente especializada y líder del mercado en la cobertura y aseguramiento del ramo automotriz.",
+                legal: "Artículos 15 y 16 de la LISF, sujeta a auditorías mensuales de reservas por parte de la CNSF.",
+                functions: ["Asegurar flotas logísticas, transportes de carga pesada y vehículos particulares contra daños y robos.", "Valuar pérdidas y coordinar de forma centralizada redes de talleres y asistencia legal nacional.", "Invertir sus reservas de siniestralidad bajo los límites prudenciales determinados por la ley sectorial."],
+                activities: "Desarrolló modelos de telemetría IoT para analizar hábitos de manejo en autopistas federales de carga.",
+                impact: "Da continuidad operativa al sector logístico y de transportes de mercancías al mitigar costos por colisiones.", link: "https://www.qualitas.com.mx"
+            },
+            caja_pop: {
+                name: "Caja Popular Mexicana, S.C. de A.P. de R.L. de C.V.", sector: "Sector de Ahorro y Crédito Popular", color: "var(--col-ahorro)", logoPath: "logos/logo_caja_pop.png",
+                desc: "La cooperativa de ahorro y préstamo más grande de México, pilar de la inclusión financiera rural y semiurbana.",
+                legal: "Entidad regulada en el Nivel de Operación IV bajo los términos de la Ley para Regular las Actividades de las SOCAP (LRASCAP).",
+                functions: ["Captar ahorro social de los socios cooperativistas sin fines de especulación mercantil tradicional.", "Otorgar microcréditos productivos y de habilitación agrícola con tasas de interés comunitarias.", "Funcionar como nodo masivo para la recepción y pago directo de remesas internacionales."],
+                activities: "Finalizó la reestructuración completa de su core bancario para operar transacciones móviles SPEI seguras.",
+                impact: "Combate la usura informal, bancarizando a sectores de la base de la pirámide económica excluidos por la banca regular.", link: "https://www.cpm.coop"
+            },
+            financiera_sustentable: {
+                name: "Financiera Sustentable de México, S.A. de C.V. (Finsus)", sector: "Sector de Ahorro Popular", color: "var(--col-ahorro)", logoPath: "logos/logo_finsus.png",
+                desc: "Sociedad Financiera Popular (SOFIPO) digital orientada al financiamiento verde, transporte ecológico y captación móvil.",
+                legal: "Regulada por la Ley de Ahorro y Crédito Popular y supervisada por la CNBV, protegida por el fondo Prosofipo.",
+                functions: ["Captar recursos de inversión minorista a plazos mediante aplicaciones móviles de alta disponibilidad.", "Financiar la conversión tecnológica de vehículos de transporte público a sistemas de gas natural o eléctricos.", "Impulsar la inclusión e inversión minorista formal eliminando barreras de montos mínimos."],
+                activities: "Incrementó significativamente su pasivo de captación mediante el ofrecimiento de tasas pasivas competitivas.",
+                impact: "Acelera la digitalización del ahorro popular, reduciendo el efectivo e impulsando inversiones ambientales.", link: "https://finsus.mx"
+            },
+            nu_mexico: {
+                name: "Nu México Financiera, S.A. de C.V.", sector: "Sector de Ahorro Popular", color: "var(--col-ahorro)", logoPath: "logos/logo_nu.png",
+                desc: "Filial de Nubank que opera bajo licencia de SOFIPO, líder en la disrupción de cuentas de ahorro masivas y crédito revolvente.",
+                legal: "Ley de Ahorro y Crédito Popular, bajo el marco tecnológico y transaccional dictado por Banxico y CNBV.",
+                functions: ["Captar depósitos a la vista garantizando rendimientos diarios mediante esquemas de cuentas digitales.", "Emitir tarjetas de crédito y procesar medios de pago internacionales sin anualidades ni sucursales físicas.", "Utilizar modelos algorítmicos de Machine Learning para predecir el riesgo crediticio de forma instantánea."],
+                activities: "Forzó un reajuste competitivo de tasas pasivas en todo el ecosistema bancario tradicional por sus cajitas de ahorro.",
+                impact: "Bancarizó a millones de jóvenes y adultos por primera vez, acelerando la profundidad del sector financiero.", link: "https://nu.com.mx"
+            },
+            almacen: {
+                name: "Almacenadora General, S.A.", sector: "Organización Auxiliar del Crédito", color: "var(--col-aux)", logoPath: "logos/logo_almacen.png",
+                desc: "Organización mercantil encargada del almacenamiento, guarda, conservación y control de bienes bajo su custodia técnica.",
+                legal: "Artículos 11 y 12 de la Ley General de Organizaciones y Actividades Auxiliares del Crédito. Supervisada por CNBV.",
+                functions: ["Expedir Certificados de Depósito con validez legal que acreditan la propiedad de mercancías resguardadas.", "Emitir Bonos de Prenda anexos que permiten al depositante colateralizar créditos con la banca comercial.", "Operar bodegas habilitadas directamente en las instalaciones de las industrias manufactureras."],
+                activities: "Instaló sensores automatizados de peso y volumetría para certificar portafolios de granos agrícolas.",
+                impact: "Otorga liquidez inmediata a las cadenas productivas al permitir usar inventarios físicos como colaterales de crédito.", link: "#"
+            },
+            unicreco: {
+                name: "Unión de Crédito de la Contaduría Pública, S.A. de C.V.", sector: "Organización Auxiliar del Crédito", color: "var(--col-aux)", logoPath: "logos/logo_unicreco.png",
+                desc: "Unión de crédito diseñada para agrupar y operar esquemas de financiamiento corporativo dirigidos exclusivamente a sus socios.",
+                legal: "Ley de Uniones de Crédito, bajo la estricta vigilancia prudencial de límites de concentración de riesgos de la CNBV.",
+                functions: ["Captar fondos de ahorro a plazo de los propios empresarios miembros para financiar proyectos del mismo grupo.", "Otorgar créditos de habilitación, avío y comercialización para insumos y capital de trabajo empresarial.", "Prestar servicios de asesoría fiscal y arrendamiento financiero de maquinaria para sus agremiados."],
+                activities: "Desplegó ventanillas de crédito ágil para firmas contables y pymes comerciales del centro de la república.",
+                impact: "Fomenta el asociacionismo financiero, reduciendo los costos de intermediación para pymes integradas.", link: "http://www.unicreco.com.mx"
+            },
+            monex_cc: {
+                name: "Monex Casa de Cambio, S.A. de C.V.", sector: "Actividad Auxiliar del Crédito", color: "var(--col-aux)", logoPath: "logos/logo_monex.png",
+                desc: "Institución financiera especializada en la compra, venta y liquidación mayorista de divisas extranjeras corporativas.",
+                legal: "Artículos 81 y 82 de la Ley General de Organizaciones y Actividades Auxiliares del Crédito y circulares de Banxico.",
+                functions: ["Ejecutar transacciones masivas de divisas spot y órdenes de pago internacionales para corporativos.", "Proveer liquidaciones rápidas a tesorerías de empresas vinculadas al flujo de comercio global.", "Operar sistemas interconectados con bancos corresponsales extranjeros para transferencias masivas."],
+                activities: "Evolucionó sus portales transaccionales para cotizaciones electrónicas de divisas en tiempo real.",
+                impact: "Brinda liquidez y certidumbre cambiaria al sector importador y exportador, acelerando el flujo comercial.", link: "https://www.monex.com.mx"
+            },
+            mexder: {
+                name: "Mercado Mexicano de Derivados, S.A. de C.V. (MexDer)", sector: "Mercados de Derivados Estructurados", color: "var(--col-deriv)", logoPath: "logos/logo_mexder.png",
+                desc: "Bolsa de derivados listados de México que provee la infraestructura para negociar contratos estandarizados de cobertura.",
+                legal: "Disposiciones de Carácter General aplicables a los Participantes del Mercado de Derivados dictadas por SHCP, Banxico y CNBV.",
+                functions: ["Listar contratos de Futuros, Opciones y Swaps referenciados a tasas de interés, divisas e índices bursátiles.", "Garantizar la transparencia y correcta divulgación en el descubrimiento de precios de instrumentos de cobertura.", "Interconectarse operativamente de forma obligatoria con la Cámara de Compensación para mitigar defaults."],
+                activities: "Lanzó nuevos contratos de futuros estandarizados alineados a las tasas de referencia interbancarias de Banxico.",
+                impact: "Permite a las corporaciones e instituciones fijar costos financieros futuros, neutralizando volatilidades cambiarias.", link: "https://www.mexder.com.mx"
+            },
+            asigna: {
+                name: "Asigna, Compensación y Liquidación", sector: "Mercado de Derivados", color: "var(--col-deriv)", logoPath: "logos/logo_asigna.png",
+                desc: "Fideicomiso que opera como la Cámara de Compensación del MexDer, garantizando la seguridad crediticia del mercado.",
+                legal: "Regulada bajo las circulares conjuntas del Banco de México y la CNBV para cámaras de derivados listados.",
+                functions: ["Actuar como contraparte recíproca (comprador del vendedor y vendedor del comprador) en cada contrato.", "Calcular, exigir y administrar las Aportaciones Iniciales Mínimas (AIM) y las liquidaciones de márgenes diarios.", "Administrar los fondos de compensación de contingencias y ejecutar liquidaciones al vencimiento de los contratos."],
+                activities: "Fortaleció sus pruebas de estrés (stress testing) de riesgo de crédito ante volatilidades financieras globales.",
+                impact: "Es el escudo sistémico del mercado de derivados, impidiendo quiebras en cadena mediante la administración de garantías.", link: "https://www.asigna.com.mx"
+            },
+            bbva_derivados: {
+                name: "BBVA México (Socio Liquidador de Derivados)", sector: "Mercado de Derivados", color: "var(--col-deriv)", logoPath: "logos/logo_bbva_derivados.png",
+                desc: "División bancaria regulada que opera como Socio Liquidador de posiciones propias y de clientes dentro de MexDer.",
+                legal: "Ley de Instituciones de Crédito coordinada con el reglamento de operaciones interno de la cámara Asigna.",
+                functions: ["Estructurar y cotizar estrategias de derivados listados para la banca corporativa e institucional.", "Responder de forma directa y solidaria ante Asigna por las obligaciones monetarias tomadas por sus clientes.", "Actuar como formador de mercado para dotar de liquidez continua a contratos específicos de futuros cambiarios."],
+                activities: "Diseñó coberturas cambiarias masivas peso-dólar para maquiladoras extranjeras instaladas en el norte.",
+                impact: "Facilita la canalización formal del riesgo corporativo de la economía real hacia la cámara de compensación central.", link: "#"
+            },
+            profuturo: {
+                name: "Profuturo Afore, S.A. de C.V.", sector: "Sistema de Ahorro para el Retiro", color: "var(--col-afore)", logoPath: "logos/logo_profuturo.png",
+                desc: "Administradora privada enfocada exclusivamente en la gestión, inversión y resguardo del ahorro pensionario obligatorio.",
+                legal: "Artículos 18 y 20 de la Ley de los Sistemas de Ahorro para el Retiro, bajo estricta tutela normativa de la CONSAR.",
+                functions: ["Recaudar las aportaciones tripartitas obligatorias indexadas en las cuentas individuales de los trabajadores.", "Invertir los capitales mediante Sociedades de Inversión Especializadas en Fondos para el Retiro (SIEFOREs Generacionales).", "Maximizar los rendimientos reales de largo plazo bajo los límites de Valor en Riesgo (VaR) fijados por ley."],
+                activities: "Incrementó la inversión institucional de sus portafolios en bonos de infraestructura y naves logísticas locales.",
+                impact: "Es una de las mayores fuentes de ahorro interno del país, proveyendo capital de largo plazo al desarrollo nacional.", link: "https://www.profuturo.mx"
+            },
+            afore_xxi: {
+                name: "Afore XXI Banorte, S.A. de C.V.", sector: "Sistema de Ahorro para el Retiro", color: "var(--col-afore)", logoPath: "logos/logo_afore_xxi.png",
+                desc: "Una de las AFOREs con mayor volumen de activos gestionados, estructurada bajo coinversión institucional del IMSS y Banorte.",
+                legal: "Ley de los Sistemas de Ahorro para el Retiro y circulares prudenciales de diversificación emitidas por CONSAR.",
+                functions: ["Administrar las subcuentas de retiro de trabajadores del IMSS e ISSSTE de forma unificada.", "Estructurar portafolios eficientes de inversión internacional utilizando mandatos autorizados por la junta de gobierno.", "Procesar y liquidar los retiros parciales legalmente válidos por desempleo o matrimonio de los derechohabientes."],
+                activities: "Lideró la adopción de métricas e inversiones bajo criterios de sustentabilidad ASG en portafolios de pensiones.",
+                impact: "Estabiliza el mercado de deuda gubernamental mexicano al absorber de manera constante las emisiones primarias.", link: "https://www.xxi-banorte.com"
+            },
+            afore_sura: {
+                name: "Afore SURA, S.A. de C.V.", sector: "Sistema de Ahorro para el Retiro", color: "var(--col-afore)", logoPath: "logos/logo_sura.png",
+                desc: "Subsidiaria mexicana del grupo SURA, experta en la administración de fondos de retiro y ahorro voluntario de largo alcance.",
+                legal: "Ley del SAR, operando bajo las certificaciones de comités de riesgos validadas explícitamente por la CONSAR.",
+                functions: ["Gestionar cuentas individuales de ahorro pensionario e incentivar esquemas de ahorro voluntario deducibles.", "Diversificar portafolios globales en mercados internacionales para mitigar los riesgos cíclicos de la economía local.", "Ofrecer herramientas avanzadas de proyección actuarial para la planeación financiera del retiro."],
+                activities: "Optimizó la asignación de activos en renta variable extranjera aprovechando los nuevos límites de la CONSAR.",
+                impact: "Futura profundidad financiera del país al movilizar el capital de retiro hacia instrumentos de renta variable.", link: "https://www.aforesura.com.mx"
+            },
+            infonavit: {
+                name: "INFONAVIT", sector: "Fondos y Fideicomisos Públicos de Vivienda", color: "var(--col-fondos)", logoPath: "logos/logo_infonavit.png",
+                desc: "Organismo público social tripartita que administra el Fondo Nacional de la Vivienda y es el mayor colocador hipotecario del país.",
+                legal: "Artículo 123 de la CPEUM (Apartado A, frac. XII), reglamentado por la Ley del Instituto del Fondo Nacional de la Vivienda.",
+                functions: ["Resguardar y administrar la Subcuenta de Vivienda patronal, generando rendimientos obligatorios por ley.", "Otorgar créditos hipotecarios con tasas progresivas para la adquisición, construcción o remodelación habitacional.", "Ejercer facultades de fiscalización y cobro coactivo a patrones que incumplan las aportaciones del 5%."],
+                activities: "Consolidó el cambio estructural de créditos históricos cotizados en VSM (Veces Salario Mínimo) a Pesos corrientes.",
+                impact: "Es el principal motor financiero del desarrollo inmobiliario y de la industria de la construcción residencial en México.", link: "https://portalmx.infonavit.org.mx"
+            },
+            fovissste: {
+                name: "Fondo de la Vivienda del ISSSTE (FOVISSSTE)", sector: "Fideicomisos y Fondos Públicos de Vivienda", color: "var(--col-fondos)", logoPath: "logos/logo_fovissste.png",
+                desc: "Órgano desconcentrado del ISSSTE encargado de operar el sistema de financiamiento de vivienda para los servidores públicos.",
+                legal: "Artículo 123 de la CPEUM (Apartado B, frac. XI) y regulado por la Ley del Instituto de Seguridad y Servicios Sociales del Estado.",
+                functions: ["Administrar las aportaciones de vivienda del 5% enteradas por las dependencias gubernamentales federales.", "Otorgar créditos hipotecarios tradicionales, subsidiados o pensionados mediante sistemas de puntaje e inscripción.", "Garantizar la rentabilidad real de los fondos acumulados en las subcuentas de vivienda de la burocracia estatal."],
+                activities: "Desplegó esquemas de condonación y reestructuración para deudas de servidores públicos jubilados.",
+                impact: "Sostiene de manera focalizada el dinamismo habitacional para el sector docente, médico y civil del Estado.", link: "https://www.gob.mx/fovissste"
+            },
+            fira: {
+                name: "Fideicomisos Instituidos en Relación con la Agricultura (FIRA)", sector: "Fondos Públicos de Fomento", color: "var(--col-fondos)", logoPath: "logos/logo_fira.png",
+                desc: "Conjunto de cuatro fideicomisos públicos integrados por el Gobierno Federal que operan para el fomento del sector rural y agrario.",
+                legal: "Contrato de fideicomiso constituido por la SHCP como fideicomitente y el Banco de México como institución fiduciaria.",
+                functions: ["Canalizar recursos de fomento de Segundo Piso hacia intermediarios bancarios comerciales y SOFOMes.", "Ofrecer fondos de garantía tecnológica para absorber riesgos crediticios del campo y atraer capital privado.", "Financiar asistencia técnica especializada para la tecnificación del riego y mitigación de riesgos de sequías."],
+                activities: "Expandió las líneas de fondeo preferenciales destinadas a agroexportadores con sistemas sustentables de cultivo.",
+                impact: "Resguarda la soberanía alimentaria del país y la viabilidad económica de las cadenas agroindustriales ante crisis climáticas.", link: "https://www.fira.gob.mx"
+            }
+        };
+
+        // MATRIZ DE ENLACES CON GROSORES REQUERIDOS
+        const connections = [
+            { from: 'main-authority-node', to: 'sec-2', color: 'var(--col-bm)', thickness: 7 },     
+            { from: 'main-authority-node', to: 'sec-3', color: 'var(--col-bd)', thickness: 7 },     
+            { from: 'main-authority-node', to: 'sec-4', color: 'var(--col-burs)', thickness: 7 },   
+            { from: 'main-authority-node', to: 'sec-5', color: 'var(--col-seg)', thickness: 4 },    
+            { from: 'main-authority-node', to: 'sec-6', color: 'var(--col-ahorro)', thickness: 4 }, 
+            { from: 'main-authority-node', to: 'sec-7', color: 'var(--col-aux)', thickness: 4 },    
+            { from: 'main-authority-node', to: 'sec-8', color: 'var(--col-deriv)', thickness: 7 },  
+            { from: 'main-authority-node', to: 'sec-9', color: 'var(--col-afore)', thickness: 4 },  
+            { from: 'main-authority-node', to: 'sec-10', color: 'var(--col-fondos)', thickness: 2 } 
+        ];
+
+        // RENDERIZADO DE LÍNEAS DE ALTA VISIBILIDAD (Z-INDEX SUPERIOR)
+        function drawConnections() {
+            const svg = document.getElementById('connection-canvas');
+            svg.innerHTML = ''; 
+            
+            svg.style.height = document.documentElement.scrollHeight + 'px';
+
+            connections.forEach(conn => {
+                const parentEl = document.getElementById(conn.from);
+                const childEl = document.getElementById(conn.to);
+
+                if (parentEl && childEl) {
+                    const parentRect = parentEl.getBoundingClientRect();
+                    const childRect = childEl.getBoundingClientRect();
+                    const scrollY = window.scrollY;
+                    const scrollX = window.scrollX;
+
+                    const startX = parentRect.left + (parentRect.width / 2) + scrollX;
+                    const startY = parentRect.bottom + scrollY - 4;
+
+                    const endX = childRect.left + (childRect.width / 2) + scrollX;
+                    const endY = childRect.top + scrollY;
+
+                    const controlY = startY + (endY - startY) * 0.4;
+                    const pathD = `M ${startX} ${startY} C ${startX} ${controlY}, ${endX} ${controlY}, ${endX} ${endY}`;
+
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    path.setAttribute('d', pathD);
+                    path.setAttribute('stroke', conn.color);
+                    path.setAttribute('stroke-width', conn.thickness);
+                    path.setAttribute('fill', 'none');
+                    path.setAttribute('opacity', '0.85'); 
+                    path.setAttribute('stroke-linecap', 'round');
+
+                    // Clases dinámicas animadas si el grosor es intermedio o delgado
+                    if (conn.thickness <= 4) {
+                        path.setAttribute('class', 'linea-animada');
+                    }
+
+                    svg.appendChild(path);
+                }
+            });
+        }
+
+        // CONTROLADORES DE INTERFAZ MODAL
+        function openModal(id) {
+            const data = database[id];
+            if (!data) return;
+
+            document.getElementById('m-name').innerText = data.name;
+            document.getElementById('m-sector').innerText = data.sector;
+            document.getElementById('m-desc').innerText = data.desc;
+            document.getElementById('m-activities').innerText = data.activities;
+            document.getElementById('m-legal').innerText = data.legal;
+            document.getElementById('m-impact').innerText = data.impact;
+            
+            document.getElementById('logoInjected').innerHTML = `<img src="${data.logoPath}" alt="Logo ${id}" onerror="this.style.display='none';">`;
+
+            const funcList = document.getElementById('m-functions');
+            funcList.innerHTML = "";
+            data.functions.forEach(f => {
+                const li = document.createElement('li');
+                li.innerText = f;
+                funcList.appendChild(li);
+            });
+
+            const linkEl = document.getElementById('m-link');
+            linkEl.href = data.link;
+            linkEl.style.display = (data.link === "#") ? "none" : "inline-block";
+
+            document.getElementById('modalHeader').style.backgroundColor = data.color;
+            document.getElementById('modalSecBorder').style.borderTop = `4px solid ${data.color}`;
+            
+            ['title-desc', 'title-func', 'title-act', 'title-legal', 'title-impact'].forEach(tId => {
+                document.getElementById(tId).style.color = data.color;
+            });
+
+            document.getElementById('infoModal').style.display = 'flex';
+        }
+
+        function closeModal() { document.getElementById('infoModal').style.display = 'none'; }
+        function closeModalOutside(e) { if (e.target.id === 'infoModal') closeModal(); }
+
+        window.addEventListener('resize', drawConnections);
+        window.addEventListener('load', drawConnections);
+        window.addEventListener('scroll', drawConnections);
+    </script>
+</body>
+</html>
